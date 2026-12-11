@@ -16,6 +16,7 @@
       --text: #f5f5f5;
       --muted: #777777;
       --danger: #ff4d4d;
+      --wpp: #25D366;
       --border: #2a2a2a;
     }
 
@@ -79,7 +80,6 @@
       border-color: var(--gold);
     }
 
-    /* Grade de horários */
     .slots-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -142,6 +142,7 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 8px;
     }
 
     .agenda-info p {
@@ -156,6 +157,28 @@
       font-size: 0.75rem;
       font-weight: bold;
       border-radius: 3px;
+    }
+
+    .item-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .btn-wpp {
+      background: transparent;
+      border: 1px solid var(--wpp);
+      color: var(--wpp);
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.75rem;
+      font-weight: bold;
+    }
+
+    .btn-wpp:hover {
+      background: var(--wpp);
+      color: #000;
     }
 
     .btn-del {
@@ -218,7 +241,7 @@
     <label for="obs">7. OBSERVAÇÃO (Opcional):</label>
     <textarea id="obs" rows="2" placeholder="Ex: Alergia a amônia, cabelo longo..."></textarea>
 
-    <button class="btn-primary" onclick="salvarAgendamento()">Confirmar Agendamento</button>
+    <button class="btn-primary" onclick="salvarAgendamento()">Confirmar & Enviar WhatsApp</button>
   </div>
 
   <div class="card">
@@ -227,7 +250,8 @@
   </div>
 
   <script>
-    // Grade padrão de horários do salão
+    const WHATSAPP_DESTINO = "5512991421077";
+
     const HORARIOS_PADRAO = [
       "08:00", "09:00", "10:00", "11:00",
       "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"
@@ -238,7 +262,6 @@
     const inputHorario = document.getElementById('horario-selecionado');
     const listaContainer = document.getElementById('lista-agendamentos');
 
-    // Inicializa com a data de hoje
     const hoje = new Date().toISOString().split('T')[0];
     inputData.value = hoje;
 
@@ -250,7 +273,6 @@
       localStorage.setItem('salao_agendamentos', JSON.stringify(lista));
     }
 
-    // Preenche o valor automaticamente ao escolher o serviço
     function atualizarValor() {
       const select = document.getElementById('servico');
       const preco = select.options[select.selectedIndex].getAttribute('data-preco');
@@ -259,7 +281,35 @@
       }
     }
 
-    // Renderiza os botões de horário bloqueando os já ocupados na data escolhida
+    function formatarDataBR(dataISO) {
+      const [ano, mes, dia] = dataISO.split('-');
+      return `${dia}/${mes}/${ano}`;
+    }
+
+    function enviarWhatsApp(item) {
+      const dataBR = formatarDataBR(item.data);
+      const valorFormatado = parseFloat(item.valor).toFixed(2).replace('.', ',');
+      
+      let texto = `*NOVO AGENDAMENTO - SALÃO*\n\n`;
+      texto += `*Data:* ${dataBR}\n`;
+      texto += `*Horário:* ${item.horario}\n`;
+      texto += `*Cliente:* ${item.cliente}\n`;
+      texto += `*Serviço:* ${item.servico}\n`;
+      texto += `*Valor:* R$ ${valorFormatado}\n`;
+      texto += `*Pagamento:* ${item.pagamento}\n`;
+      if (item.obs) {
+        texto += `*Obs:* ${item.obs}\n`;
+      }
+
+      const url = `https://wa.me/${WHATSAPP_DESTINO}?text=${encodeURIComponent(texto)}`;
+      window.open(url, '_blank');
+    }
+
+    function reenviarWhatsApp(id) {
+      const item = getAgendamentos().find(a => a.id === id);
+      if (item) enviarWhatsApp(item);
+    }
+
     function renderizarHorarios() {
       const dataSelecionada = inputData.value;
       const agendamentos = getAgendamentos().filter(a => a.data === dataSelecionada);
@@ -291,7 +341,6 @@
       renderizarListaDia(agendamentos);
     }
 
-    // Lista os agendamentos do dia selecionado
     function renderizarListaDia(agendamentosDia) {
       listaContainer.innerHTML = '';
       if (agendamentosDia.length === 0) {
@@ -311,7 +360,10 @@
             <p style="color: var(--muted);">Pgto: ${item.pagamento}</p>
             ${item.obs ? `<p style="font-style: italic; color: #ccc;">Obs: ${item.obs}</p>` : ''}
           </div>
-          <button class="btn-del" onclick="removerAgendamento('${item.id}')">Liberar</button>
+          <div class="item-actions">
+            <button class="btn-wpp" onclick="reenviarWhatsApp('${item.id}')">WhatsApp</button>
+            <button class="btn-del" onclick="removerAgendamento('${item.id}')">Liberar</button>
+          </div>
         `;
         listaContainer.appendChild(div);
       });
@@ -333,7 +385,6 @@
 
       const agendamentos = getAgendamentos();
 
-      // Trava dupla de segurança contra choque de horário
       const jaExiste = agendamentos.some(a => a.data === data && a.horario === horario);
       if (jaExiste) {
         alert('Esse horário acabou de ser ocupado!');
@@ -341,7 +392,7 @@
         return;
       }
 
-      agendamentos.push({
+      const novoAgendamento = {
         id: Date.now().toString(),
         data,
         horario,
@@ -350,17 +401,18 @@
         valor,
         pagamento,
         obs
-      });
+      };
 
+      agendamentos.push(novoAgendamento);
       setAgendamentos(agendamentos);
 
-      // Limpa campos
       document.getElementById('cliente').value = '';
       document.getElementById('servico').value = '';
       document.getElementById('valor').value = '';
       document.getElementById('obs').value = '';
 
       renderizarHorarios();
+      enviarWhatsApp(novoAgendamento);
     }
 
     function removerAgendamento(id) {
@@ -373,7 +425,6 @@
     inputData.addEventListener('change', renderizarHorarios);
     renderizarHorarios();
 
-    // Registro do Service Worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
